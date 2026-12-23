@@ -23,3 +23,7 @@ jobs:
 
       - name: Run draft envelope tests
         run: flutter test test/draft_envelope_test.dart
+        
+      - name: Analyze code
+        if: ${{ !cancelled() }}
+        run: flutter analyze --no-fatal-infos --no-fatal-warnings
