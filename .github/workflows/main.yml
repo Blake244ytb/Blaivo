@@ -22,7 +22,7 @@ jobs:
         run: flutter pub get
 
       - name: Run draft envelope tests
-        run: flutter test test/draft_envelope_test.dart
+        run: flutter test 
         
       - name: Analyze code
         if: ${{ !cancelled() }}
