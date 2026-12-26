@@ -447,9 +447,9 @@ class DraftRestoreResult {
 ///   listes non modifiables, y compris les structures imbriquées. Un appelant
 ///   ne peut pas changer le contenu de l'enveloppe par ces champs.
 /// - [toJson] et [toPrivateJson] renvoient des copies indépendantes.
+
 class DraftEnvelope {
-  // Ce constructeur n'est appelé que par [snapshot], qui fournit des
-  // structures déjà copiées et figées.
+  // Ce constructeur n'est appelé que par [snapshot].
   const DraftEnvelope._({
     required this.schemaVersion,
     required this.localId,
@@ -469,18 +469,16 @@ class DraftEnvelope {
   final DateTime updatedAt;
   final DraftFormState formState;
 
-  /// Données du brouillon, SANS donnée privée. Structure figée.
+  /// Données du brouillon, sans donnée privée.
   final Map<String, dynamic> draftJson;
 
   /// Photos : identifiant, nom de fichier relatif, position, couverture.
-  /// Structure figée.
   final List<Map<String, dynamic>> photosJson;
 
-  /// Données privées : en mémoire seulement, figées, jamais dans toJson().
+  /// Données privées en mémoire seulement.
   final Map<String, dynamic>? _privateJson;
 
-  /// Photographie le brouillon à l'instant présent. Si [warnings] est fourni,
-  /// il reçoit les noms des anomalies détectées sur les photos.
+  /// Photographie le brouillon à l'instant présent.
   factory DraftEnvelope.snapshot({
     required ListingDraft draft,
     required String localId,
@@ -496,9 +494,11 @@ class DraftEnvelope {
     if (!isSafeDraftToken(ownerRef)) {
       throw ArgumentError('Propriétaire de brouillon invalide.');
     }
+
     final stamp = (now ?? DateTime.now()).toUtc();
     final privateMap =
         _copyJson(draft.toPrivateJson()) as Map<String, dynamic>;
+
     return DraftEnvelope._(
       schemaVersion: kDraftSchemaVersion,
       localId: localId,
@@ -512,90 +512,24 @@ class DraftEnvelope {
       photosJson: _freezePhotos(
         _cleanPhotos(draft.photosLocalJson(), warnings),
       ),
-     class DraftEnvelope {
-  // Ce constructeur n'est appelé que par [snapshot], qui fournit des
-  // structures déjà copiées et figées.
-  const DraftEnvelope._({
-    required this.schemaVersion,
-    required this.localId,
-    required this.ownerRef,
-    required this.createdAt,
-    required this.updatedAt,
-    required this.formState,
-    required this.draftJson,
-    required this.photosJson,
-    Map<String, dynamic>? privateJson,
-  }) : _privateJson = privateJson;
-
-  final int schemaVersion;
-  final String localId;
-  final String ownerRef;
-  final DateTime createdAt;
-  final DateTime updatedAt;
-  final DraftFormState formState;
-
-  /// Données du brouillon, SANS donnée privée. Structure figée.
-  final Map<String, dynamic> draftJson;
-
-  /// Photos : identifiant, nom de fichier relatif, position, couverture.
-  /// Structure figée.
-  final List<Map<String, dynamic>> photosJson;
-
-  /// Données privées : en mémoire seulement, figées, jamais dans toJson().
-  final Map<String, dynamic>? _privateJson;
-
-  /// Photographie le brouillon à l'instant présent. Si [warnings] est fourni,
-  /// il reçoit les noms des anomalies détectées sur les photos.
-  factory DraftEnvelope.snapshot({
-    required ListingDraft draft,
-    required String localId,
-    String ownerRef = kDefaultDraftOwnerRef,
-    DraftFormState formState = const DraftFormState(),
-    DateTime? createdAt,
-    DateTime? now,
-    List<String>? warnings,
-  }) {
-    if (!isSafeDraftToken(localId)) {
-      throw ArgumentError('Identifiant de brouillon invalide.');
-    }
-    if (!isSafeDraftToken(ownerRef)) {
-      throw ArgumentError('Propriétaire de brouillon invalide.');
-    }
-    final stamp = (now ?? DateTime.now()).toUtc();
-    final privateMap =
-        _copyJson(draft.toPrivateJson()) as Map<String, dynamic>;
-    return DraftEnvelope._(
-      schemaVersion: kDraftSchemaVersion,
-      localId: localId,
-      ownerRef: ownerRef,
-      createdAt: (createdAt ?? stamp).toUtc(),
-      updatedAt: stamp,
-      formState: formState,
-      draftJson: _freezeMap(
-        _stripPrivate(draft.toDraftJson()) as Map<String, dynamic>,
-      ),
-      photosJson: _freezePhotos(
-        _cleanPhotos(draft.photosLocalJson(), warnings),
-      ),
-      privateJson: _hasRealPrivateData(privateMap) ? _freezeMap(privateMap) : null,
+      privateJson: _hasRealPrivateData(privateMap)
+          ? _freezeMap(privateMap)
+          : null,
     );
   }
 
-  /// Vrai si le brouillon contient une VRAIE donnée privée : plaque, VIN ou
-/// identifiant privé non vide. Le pays de la plaque seul ne compte pas.
+  /// Vrai si une véritable donnée privée non vide existe.
+  /// Le pays de la plaque seul ne compte pas.
   bool get hasPrivateData => _privateJson != null;
 
-  /// Les données privées, à confier UNIQUEMENT à un stockage chiffré.
-  /// Copie indépendante : la modifier ne change pas l'enveloppe.
+  /// Les données privées, à confier uniquement à un stockage chiffré.
   Map<String, dynamic>? toPrivateJson() {
     final source = _privateJson;
     if (source == null) return null;
     return _copyJson(source) as Map<String, dynamic>;
   }
 
-  /// Partie EN CLAIR : métadonnées, brouillon sans donnée privée, photos.
-  /// Les données privées n'y figurent jamais. Copie indépendante : la
-  /// modifier ne change pas l'enveloppe.
+  /// Partie en clair : métadonnées, brouillon et photos.
   Map<String, dynamic> toJson() => {
         'schema_version': schemaVersion,
         'local_id': localId,
@@ -607,66 +541,11 @@ class DraftEnvelope {
         'photos': _cleanPhotos(photosJson, null),
       };
 
-  /// Texte JSON de la partie en clair (même garanties que toJson).
+  /// Texte JSON de la partie en clair.
   String toJsonString() => jsonEncode(toJson());
 
-  /// Relit un brouillon. Ne plante jamais : un fichier invalide donne un
-  /// résultat « irrécupérable » avec son motif. Hors des cas irrécupérables,
-  /// tout champ facultatif incorrect est ignoré et signalé par son nom.
-  ///
-  /// [privateJson] : données privées déjà déchiffrées par le stockage (futur).
-  /// C'est la SEULE voie par laquelle des données privées entrent dans le
-  /// brouillon restauré. [expectedOwnerRef] : si fourni, un autre propriétaire
-  /// est refusé.
-  static DraftRestoreResult restore(
-    String source, {
-    Map<String, dynamic>? privateJson,
-    String? expectedOwnerRef,
-  }) {
-    if (source.length > kDraftMaxEnvelopeChars) {
-      return DraftRestoreResult.unrecoverable(
-        DraftUnrecoverableReason.tooLarge,
-      );
-    }
-    );
-  }
-
-  /// Vrai si le brouillon contenait des données privées (plaque, identifiants…).
-  bool get hasPrivateData => _privateJson != null;
-
-  /// Les données privées, à confier UNIQUEMENT à un stockage chiffré.
-  /// Copie indépendante : la modifier ne change pas l'enveloppe.
-  Map<String, dynamic>? toPrivateJson() {
-    final source = _privateJson;
-    if (source == null) return null;
-    return _copyJson(source) as Map<String, dynamic>;
-  }
-
-  /// Partie EN CLAIR : métadonnées, brouillon sans donnée privée, photos.
-  /// Les données privées n'y figurent jamais. Copie indépendante : la
-  /// modifier ne change pas l'enveloppe.
-  Map<String, dynamic> toJson() => {
-        'schema_version': schemaVersion,
-        'local_id': localId,
-        'owner_ref': ownerRef,
-        'created_at': createdAt.toUtc().toIso8601String(),
-        'updated_at': updatedAt.toUtc().toIso8601String(),
-        'form_state': formState.toJson(),
-        'draft': _stripPrivate(draftJson),
-        'photos': _cleanPhotos(photosJson, null),
-      };
-
-  /// Texte JSON de la partie en clair (même garanties que toJson).
-  String toJsonString() => jsonEncode(toJson());
-
-  /// Relit un brouillon. Ne plante jamais : un fichier invalide donne un
-  /// résultat « irrécupérable » avec son motif. Hors des cas irrécupérables,
-  /// tout champ facultatif incorrect est ignoré et signalé par son nom.
-  ///
-  /// [privateJson] : données privées déjà déchiffrées par le stockage (futur).
-  /// C'est la SEULE voie par laquelle des données privées entrent dans le
-  /// brouillon restauré. [expectedOwnerRef] : si fourni, un autre propriétaire
-  /// est refusé.
+  /// Relit un brouillon sans jamais laisser entrer de donnée privée
+  /// autrement que par privateJson.
   static DraftRestoreResult restore(
     String source, {
     Map<String, dynamic>? privateJson,
@@ -680,6 +559,7 @@ class DraftEnvelope {
 
     Map<String, dynamic>? root;
     DraftUnrecoverableReason? failure;
+
     try {
       final decoded = jsonDecode(source);
       if (decoded is Map) {
@@ -690,6 +570,7 @@ class DraftEnvelope {
     } catch (_) {
       failure = DraftUnrecoverableReason.invalidJson;
     }
+
     if (root == null) {
       return DraftRestoreResult.unrecoverable(
         failure ?? DraftUnrecoverableReason.invalidJson,
@@ -715,18 +596,20 @@ class DraftEnvelope {
           DraftUnrecoverableReason.invalidLocalId,
         );
       }
-      // Le propriétaire est une information de sécurité : jamais deviné.
+
       final owner = root['owner_ref'];
       if (owner is! String || !isSafeDraftToken(owner)) {
         return DraftRestoreResult.unrecoverable(
           DraftUnrecoverableReason.invalidOwner,
         );
       }
+
       if (expectedOwnerRef != null && owner != expectedOwnerRef) {
         return DraftRestoreResult.unrecoverable(
           DraftUnrecoverableReason.ownerMismatch,
         );
       }
+
       final draftSection = root['draft'];
       if (draftSection is! Map) {
         return DraftRestoreResult.unrecoverable(
@@ -735,33 +618,45 @@ class DraftEnvelope {
       }
 
       final warnings = <String>[];
-      final updatedAt = _parseDate(root['updated_at'], 'updated_at', warnings);
-      final createdAt = _parseDate(root['created_at'], 'created_at', warnings);
+      final updatedAt = _parseDate(
+        root['updated_at'],
+        'updated_at',
+        warnings,
+      );
+      final createdAt = _parseDate(
+        root['created_at'],
+        'created_at',
+        warnings,
+      );
       final fallback = DateTime.now().toUtc();
+
       final formState = DraftFormState.fromJson(
         root['form_state'],
         warnings: warnings,
       );
 
-      // Des clés privées en clair dans un fichier : signalées (nom seulement),
-      // puis RETIRÉES avant toute lecture. Les données privées n'entrent dans
-      // le brouillon que par [privateJson].
+      // Les données privées présentes en clair sont signalées et retirées.
       final draftMap = Map<String, dynamic>.from(draftSection);
       if (_containsForbiddenKey(draftMap)) {
         _addWarning(warnings, 'draft.forbidden_key');
       }
-      final cleanDraft = _stripPrivate(draftMap) as Map<String, dynamic>;
+
+      final cleanDraft =
+          _stripPrivate(draftMap) as Map<String, dynamic>;
+
       final draft = ListingDraft.fromJson(
         cleanDraft,
         privateJson: privateJson,
         warnings: warnings,
       );
 
-      // Photos : positions et couverture enregistrées conservées, doublons et
-      // couvertures multiples signalés, avant la lecture par le modèle.
+      // Restauration des photos.
       final photos = _cleanPhotos(root['photos'], warnings);
       draft.photos.addAll(
-        DraftPhoto.listFromLocalJson(photos, warnings: warnings),
+        DraftPhoto.listFromLocalJson(
+          photos,
+          warnings: warnings,
+        ),
       );
 
       return DraftRestoreResult._(
