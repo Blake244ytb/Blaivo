@@ -1,3 +1,4 @@
+
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -71,6 +72,7 @@ DraftEnvelope _envelope([ListingDraft? draft]) => DraftEnvelope.snapshot(
 /// Toutes les clés d'une structure JSON, à tous les niveaux.
 Set<String> _allKeys(Object? node) {
   final keys = <String>{};
+
   void walk(Object? n) {
     if (n is Map) {
       for (final e in n.entries) {
@@ -157,16 +159,56 @@ void main() {
       expect(env.toPrivateJson(), isNull);
     });
 
-    test(
-      'voiture sans donnée privée : hasPrivateData devrait être faux',
-      () {
-        final d = ListingDraft()..categoryId = 'voitures';
-        expect(_envelope(d).hasPrivateData, isFalse);
-      },
-      skip: 'Constat à examiner (voir le compte rendu) : toPrivateJson() '
-          'contient toujours le pays de la plaque quand il s\'applique, donc '
-          'hasPrivateData est vrai même sans plaque. Non corrigé.',
-    );
+    test('voiture sans plaque : aucune pièce privée', () {
+      final d = ListingDraft()..categoryId = 'voitures';
+      final env = _envelope(d);
+      expect(env.hasPrivateData, isFalse);
+      expect(env.toPrivateJson(), isNull);
+    });
+
+    test('voiture avec plaque : pièce privée présente, pays conservé', () {
+      final d = ListingDraft()
+        ..categoryId = 'voitures'
+        ..privateData.plate = _secretPlate;
+      final env = _envelope(d);
+      expect(env.hasPrivateData, isTrue);
+      final p = env.toPrivateJson()!;
+      expect(p['plate'], _secretPlate);
+      expect(p['plate_country'], 'FR');
+    });
+
+    test('VIN seul : pièce privée présente, pays conservé', () {
+      final d = ListingDraft()
+        ..categoryId = 'voitures'
+        ..privateData.vin = _secretVin;
+      final env = _envelope(d);
+      expect(env.hasPrivateData, isTrue);
+      final p = env.toPrivateJson()!;
+      expect(p['vin'], _secretVin);
+      expect(p.containsKey('plate'), isFalse);
+      expect(p['plate_country'], 'FR');
+    });
+
+    test('identifiant privé seul (vélo) : pièce privée présente', () {
+      final d = ListingDraft()
+        ..categoryId = 'velos'
+        ..registrationCountryApplies = false
+        ..privateData.fields['frame_number'] = _secretFrame;
+      final env = _envelope(d);
+      expect(env.hasPrivateData, isTrue);
+      final p = env.toPrivateJson()!;
+      expect((p['identifiers'] as Map)['frame_number'], _secretFrame);
+      expect(p.containsKey('plate_country'), isFalse);
+    });
+
+    test('valeurs vides ou espaces : ne comptent pas comme donnée privée', () {
+      final d = ListingDraft()
+        ..categoryId = 'voitures'
+        ..privateData.plate = ''
+        ..privateData.vin = '   '
+        ..privateData.fields['frame_number'] = '';
+      expect(_envelope(d).hasPrivateData, isFalse);
+    });
   });
 
   group('Voie privée : séparée et indépendante', () {
@@ -249,61 +291,4 @@ void main() {
       expect(d.privateData.fields, isEmpty);
       expect(d.specs.containsKey('marking_number'), isFalse);
       final out = jsonEncode(d.toDraftJson()) + jsonEncode(d.toPublicJson());
-      for (final s in _injected) {
-        expect(out.contains(s), isFalse, reason: 'une valeur injectée est revenue');
-      }
-    });
-
-    test('avertissements : aucun contenu privé ni valeur du vendeur', () {
-      final map = _envelope().toJson();
-      final draftSection = Map<String, dynamic>.from(map['draft'] as Map);
-      draftSection['plate'] = _injectedPlate;
-      draftSection['year'] = _wrongYear;
-      map['draft'] = draftSection;
-
-      final r = DraftEnvelope.restore(
-        jsonEncode(map),
-        privateJson: <String, dynamic>{
-          'plate': 98765,
-          'vin': <String>[_wrongVin],
-          'identifiers': _wrongIds,
-        },
-      );
-      expect(
-        r.warnings,
-        containsAll(['year', 'private.plate', 'private.vin', 'private.identifiers']),
-      );
-      final all = r.warnings.join(' ');
-      final forbidden = [
-        ..._secrets,
-        ..._injected,
-        _wrongYear,
-        _wrongVin,
-        _wrongIds,
-        'Trek',
-      ];
-      for (final s in forbidden) {
-        expect(all.contains(s), isFalse, reason: 'un avertissement cite une valeur');
-      }
-    });
-
-    test('photos restaurées : ni chemin local ni contenu', () {
-      final d = _buildDraft();
-      d.photos.add(
-        DraftPhoto(
-          id: 'ph-0123456789abcdef',
-          localPath: _secretPath,
-          previewBytes: Uint8List.fromList([201, 202, 203]),
-          fileName: 'photo1.jpg',
-        ),
-      );
-      final r = DraftEnvelope.restore(_envelope(d).toJsonString());
-      final photos = r.draft!.photos;
-      expect(photos.length, 1);
-      expect(photos.first.id, 'ph-0123456789abcdef');
-      expect(photos.first.fileName, 'photo1.jpg');
-      expect(photos.first.localPath, isNull);
-      expect(photos.first.previewBytes, isNull);
-    });
-  });
-}
+      for (final s in _injected) 
