@@ -291,4 +291,81 @@ void main() {
       expect(d.privateData.fields, isEmpty);
       expect(d.specs.containsKey('marking_number'), isFalse);
       final out = jsonEncode(d.toDraftJson()) + jsonEncode(d.toPublicJson());
-      for (final s in _injected) 
+     
+      for (final s in _injected) {
+        expect(
+          out.contains(s),
+          isFalse,
+          reason: 'une valeur injectée est revenue',
+        );
+      }
+    });
+
+    test('avertissements : aucun contenu privé ni valeur du vendeur', () {
+      final map = _envelope().toJson();
+      final draftSection = Map<String, dynamic>.from(map['draft'] as Map);
+      draftSection['plate'] = _injectedPlate;
+      draftSection['year'] = _wrongYear;
+      map['draft'] = draftSection;
+
+      final r = DraftEnvelope.restore(
+        jsonEncode(map),
+        privateJson: <String, dynamic>{
+          'plate': 98765,
+          'vin': <String>[_wrongVin],
+          'identifiers': _wrongIds,
+        },
+      );
+
+      expect(
+        r.warnings,
+        containsAll([
+          'year',
+          'private.plate',
+          'private.vin',
+          'private.identifiers',
+        ]),
+      );
+
+      final all = r.warnings.join(' ');
+      final forbidden = [
+        ..._secrets,
+        ..._injected,
+        _wrongYear,
+        _wrongVin,
+        _wrongIds,
+        'Trek',
+      ];
+
+      for (final s in forbidden) {
+        expect(
+          all.contains(s),
+          isFalse,
+          reason: 'un avertissement cite une valeur',
+        );
+      }
+    });
+
+    test('photos restaurées : ni chemin local ni contenu', () {
+      final d = _buildDraft();
+      d.photos.add(
+        DraftPhoto(
+          id: 'ph-0123456789abcdef',
+          localPath: _secretPath,
+          previewBytes: Uint8List.fromList([201, 202, 203]),
+          fileName: 'photo1.jpg',
+        ),
+      );
+
+      final r = DraftEnvelope.restore(_envelope(d).toJsonString());
+      final photos = r.draft!.photos;
+
+      expect(photos.length, 1);
+      expect(photos.first.id, 'ph-0123456789abcdef');
+      expect(photos.first.fileName, 'photo1.jpg');
+      expect(photos.first.localPath, isNull);
+      expect(photos.first.previewBytes, isNull);
+    });
+  });
+}
+
